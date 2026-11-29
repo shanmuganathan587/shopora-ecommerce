@@ -2,41 +2,45 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#111111"><title>SHOPORA — Find your next favourite</title>
+  <meta name="theme-color" content="#101e31">
+  <title>Shopora — Tech, lifestyle & everyday essentials</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="site-header">
-  <a class="brand" href="#top">shopora<span>®</span></a>
-  <nav id="nav" class="main-nav"><a href="#shop">Shop</a><a href="#discover">Discover</a><a href="#categories">Categories</a><a href="#orders" id="ordersNav" class="hidden">Orders</a><a href="#admin" id="adminNav" class="hidden">Admin</a></nav>
-  <div class="header-actions"><button id="accountBtn" class="account-btn">Sign in</button><button id="cartBtn" class="cart-btn">Your bag <b id="cartCount">0</b></button><button id="menuBtn" class="menu-button" aria-label="Toggle navigation" aria-expanded="false">☰</button></div>
-</header>
-<main id="top">
-  <section class="hero">
-    <div class="hero-text"><div class="hero-tag"><i></i> GOOD FINDS. GOOD DAYS.</div><h1>Stuff you'll<br><span>actually love.</span></h1><p>Everyday essentials, clever upgrades and little things that make life better.</p><a href="#shop" class="hero-cta">Explore the store <b>↗</b></a><div class="hero-foot"><span>CURATED FOR REAL LIFE</span><span>01 — 04 / SHOPORA</span></div></div>
-    <div class="hero-art"><img src="https://images.unsplash.com/photo-1498049794561-7780e7231661?w=1400&auto=format&fit=crop" alt="Modern everyday tech and lifestyle objects"><div class="art-sticker">FIND<br>YOUR<br><em>THING.</em></div><div class="art-caption"><span>THE EVERYDAY EDIT</span><span>NEW PERSPECTIVES / 2026</span></div></div>
-    <div class="hero-side">SCROLL TO EXPLORE ↓</div>
-  </section>
-  <section class="ticker" aria-label="Shopora highlights"><div>GOOD DESIGN <b>✳</b> USEFUL THINGS <b>✳</b> FAIR PRICES <b>✳</b> LITTLE UPGRADES <b>✳</b> GOOD DESIGN <b>✳</b> USEFUL THINGS <b>✳</b> FAIR PRICES <b>✳</b></div></section>
-  <section id="discover" class="discover section-wrap"><div class="section-top"><div><div class="eyebrow">01 / THE SHORTLIST</div><h2>Pick a lane.<br><span>Find a favourite.</span></h2></div><p>Different corners of everyday life.<br>One good place to find the useful stuff.</p></div>
-    <div class="category-cards">
-      <a href="#shop" class="category-card cat-home" data-collection="Home"><img src="https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?w=1100&auto=format&fit=crop" alt="Home and living"><span class="card-number">01 / HOME</span><strong>Make home<br>feel more you.</strong><i>Explore collection ↗</i></a>
-      <a href="#shop" class="category-card cat-carry" data-collection="Accessories"><img src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=900&auto=format&fit=crop" alt="Accessories"><span class="card-number">02 / EVERYDAY</span><strong>The little<br>things matter.</strong><i>Explore collection ↗</i></a>
-      <a href="#shop" class="category-card cat-tech" data-collection="Tech"><img src="https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=900&auto=format&fit=crop" alt="Technology"><span class="card-number">03 / TECH</span><strong>Work smarter.<br>Play better.</strong><i>Explore collection ↗</i></a>
-    </div>
-  </section>
-  <section class="manifesto"><div class="manifesto-mark">S.</div><div><div class="eyebrow">NOT MORE. JUST BETTER.</div><h2>Less scrolling.<br><span>Better finding.</span></h2></div><p>We bring useful, good-looking products together so you can spend less time searching and more time enjoying what you choose.</p></section>
-  <section id="categories" class="quick-categories section-wrap"><div class="eyebrow">02 / SHOP YOUR WAY</div><div class="quick-row"><button data-quick-category="All" class="active">Everything <span>↗</span></button><button data-quick-category="Home">Home & living <span>↗</span></button><button data-quick-category="Accessories">Accessories <span>↗</span></button><button data-quick-category="Tech">Tech & audio <span>↗</span></button><button data-quick-category="Stationery">Desk & paper <span>↗</span></button><button data-price-cap="1000">Under ₹1,000 <span>↗</span></button></div></section>
-  <section id="shop" class="shop section-wrap"><div class="shop-head"><div><div class="eyebrow">03 / THE FULL LINE-UP</div><h2>Good things.<br><span>Right this way.</span></h2><p>Browse the collection and find something worth keeping.</p></div><div class="shop-tools"><label class="search-box"><span>⌕</span><input id="searchInput" type="search" placeholder="Search products…" aria-label="Search products"></label><select id="categoryFilter" aria-label="Filter by category"><option value="All">All categories</option></select><select id="sortFilter" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></div></div>
-    <div class="shop-meta"><span id="resultCount">Loading the good stuff…</span><button id="clearFilters" type="button">Reset filters ↗</button></div><div id="productGrid" class="product-grid">Loading collection…</div>
-  </section>
-  <section class="bottom-banner"><div class="banner-copy"><div class="eyebrow">A BETTER KIND OF BROWSING</div><h2>Find it.<br><span>Love it.</span><br>Use it.</h2><a href="#shop">Go find your thing ↗</a></div><img src="https://images.unsplash.com/photo-1494438639946-1ebd1d20bf85?w=1500&auto=format&fit=crop" alt="A curated desk and home setup"></section>
-  <section id="orders" class="shop section-wrap account-section hidden"><div class="eyebrow">ACCOUNT / 01</div><h2>Your <span>orders.</span></h2><div id="ordersList"></div></section>
-  <section id="admin" class="shop section-wrap account-section hidden"><div class="eyebrow">SHOPORA / ADMIN</div><h2>Store <span>control.</span></h2><form id="productForm" class="admin-form"><input type="hidden" id="productId"><label>Product name<input id="pName" required></label><label>Category<input id="pCategory" required></label><label>Price<input id="pPrice" type="number" min="0" step=".01" required></label><label>Stock<input id="pStock" type="number" min="0" required></label><label>Image URL<input id="pImage" type="url"></label><label>Description<input id="pDescription"></label><div class="form-actions"><button class="button-dark">Save product</button><button type="button" id="clearProduct" class="button-light">Clear</button></div></form><div id="adminProducts"></div><h2 class="manage-heading">Manage <span>orders.</span></h2><div id="adminOrders"></div></section>
-</main>
-<footer><a class="brand" href="#top">shopora<span>®</span></a><p>Good finds for everyday life.</p><small>© 2026 SHOPORA — MADE FOR THE EVERYDAY.</small></footer>
-<div id="overlay" class="overlay hidden"><section class="modal" id="modal" role="dialog" aria-modal="true"><button id="closeModal" class="close-button" aria-label="Close">×</button><div id="modalBody"></div></section></div><div id="toast" class="toast" role="status" aria-live="polite"></div>
-<script src="app.js"></script>
-</body></html>
+  <div class="topline"><span>COMPLIMENTARY SHIPPING ON ORDERS OVER ₹2,000</span><i>✦</i><span>THOUGHTFUL FINDS. BETTER EVERYDAY.</span><i>✦</i><span>NEW ARRIVALS ADDED WEEKLY</span></div>
+  <header class="site-header">
+    <a class="brand" href="#top"><span class="brand-mark">s</span> shopora</a>
+    <nav id="nav"><a class="nav-active" href="#top">Home</a><a href="#shop">Shop</a><a href="#categories">Categories</a><a href="#orders" id="ordersNav" class="hidden">Orders</a><a href="#admin" id="adminNav" class="hidden">Admin</a></nav>
+    <div class="header-actions"><label class="header-search"><span>⌕</span><input id="headerSearch" type="search" placeholder="Search products..." aria-label="Search products"></label><button id="accountBtn" class="icon-action" aria-label="Account">Sign in</button><button id="cartBtn" class="cart-button">Bag <b id="cartCount">0</b></button><button id="menuBtn" class="menu-button" aria-label="Toggle menu">☰</button></div>
+  </header>
+  <main id="top">
+    <section class="hero">
+      <div class="hero-copy"><div class="eyebrow"><span></span> NEW ARRIVALS / THE SHOPORA EDIT</div><h1>Tech, Lifestyle<br>& Everyday <em>Essentials.</em></h1><p>Discover a curated collection of tech, accessories, home finds and little upgrades — all in one place.</p><div class="hero-actions"><a class="button-primary" href="#shop">Shop the collection <b>↗</b></a><a class="button-secondary" href="#categories">Explore categories</a></div><div class="hero-pagination"><b></b><i></i><i></i></div><div class="hero-footnote">CURATED FOR EVERYDAY LIFE <span>01 — 04 / SHOPORA</span></div></div>
+      <div class="hero-art"><img src="https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=1500&q=85" alt="Premium wireless headphones"><div class="hero-sale"><span>THE EVERYDAY EDIT</span><strong>Good finds.<br>Better days.</strong><small>Explore what's new ↗</small></div><div class="hero-caption">DESIGNED TO BE USED. MADE TO BE KEPT.</div></div>
+    </section>
+    <section id="categories" class="category-area"><div class="section-kicker">BROWSE YOUR WAY</div><div class="category-row">
+      <button class="category-tile active" data-quick-category="All"><span class="category-icon">▦</span><b>Everything</b></button>
+      <button class="category-tile" data-quick-category="Tech"><span class="category-icon">⌘</span><b>Electronics</b></button>
+      <button class="category-tile" data-quick-category="Accessories"><span class="category-icon">◉</span><b>Accessories</b></button>
+      <button class="category-tile" data-quick-category="Home"><span class="category-icon">⌂</span><b>Home & Living</b></button>
+      <button class="category-tile" data-quick-category="Fashion"><span class="category-icon">◇</span><b>Fashion</b></button>
+      <button class="category-tile" data-quick-category="Books"><span class="category-icon">▤</span><b>Books</b></button>
+      <button class="category-tile" data-quick-category="Fitness"><span class="category-icon">⌁</span><b>Fitness</b></button>
+      <button class="category-tile" data-quick-category="Stationery"><span class="category-icon">✎</span><b>Stationery</b></button>
+    </div></section>
+    <section class="service-strip"><div><span class="service-icon">♧</span><p><b>Fast Delivery</b><small>Across India</small></p></div><div><span class="service-icon">♢</span><p><b>Secure Payments</b><small>Safe & secure checkout</small></p></div><div><span class="service-icon">□</span><p><b>Easy Returns</b><small>Hassle-free shopping</small></p></div><div><span class="service-icon">◎</span><p><b>Helpful Support</b><small>We're here to help</small></p></div></section>
+    <section id="shop" class="shop-section"><div class="shop-heading"><div><div class="section-kicker">THE FULL LINE-UP</div><h2>Trending <em>now.</em></h2><p>Useful things, clever upgrades and everyday favourites.</p></div><div class="shop-tools"><label class="product-search"><span>⌕</span><input id="searchInput" placeholder="Search products..." aria-label="Search products"></label><select id="categoryFilter" aria-label="Filter category"><option>All</option></select><select id="sortFilter" aria-label="Sort products"><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></div></div>
+      <div class="shop-meta"><span id="resultCount">Curated for your everyday</span><button id="clearFilters" type="button">Clear filters ↗</button></div><div id="productGrid" class="product-grid">Loading products...</div>
+      <div class="quick-deals"><div><span class="section-kicker">A LITTLE SOMETHING EXTRA</span><h3>Good things don't need<br>to cost <em>more.</em></h3><p>Find useful favourites at prices that make sense.</p></div><button data-price-cap="1000" class="deal-button">Shop under ₹1,000 <b>↗</b></button></div>
+    </section>
+    <section class="closing-banner"><div><span class="section-kicker">THE SHOPORA PROMISE</span><h2>Find it. Love it.<br><em>Use it.</em></h2><a href="#shop">Go find your thing ↗</a></div><img src="https://images.unsplash.com/photo-1496181133206-80ce9b88a853?auto=format&fit=crop&w=1300&q=85" alt="Laptop and everyday tech setup"></section>
+    <section id="orders" class="account-section hidden"><div class="section-kicker">YOUR ACCOUNT</div><h2>Your <em>orders.</em></h2><div id="ordersList"></div></section>
+    <section id="admin" class="account-section hidden"><div class="section-kicker">SHOPORA / ADMIN</div><h2>Store <em>control.</em></h2><form id="productForm" class="admin-form"><input type="hidden" id="productId"><label>Product name<input id="pName" required></label><label>Category<input id="pCategory" required></label><label>Price<input id="pPrice" type="number" min="0" step=".01" required></label><label>Stock<input id="pStock" type="number" min="0" required></label><label>Image URL<input id="pImage" type="url"></label><label>Description<input id="pDescription"></label><div class="admin-buttons"><button class="button-primary">Save product</button><button type="button" id="clearProduct" class="button-secondary">Clear</button></div></form><div id="adminProducts" class="admin-list"></div><h2 class="manage-title">Manage <em>orders.</em></h2><div id="adminOrders" class="admin-list"></div></section>
+  </main>
+  <footer><a class="brand" href="#top"><span class="brand-mark">s</span> shopora</a><span>Good finds for everyday life.</span><small>© 2026 SHOPORA — MADE FOR THE EVERYDAY.</small></footer>
+  <div id="overlay" class="overlay hidden"><section class="modal" id="modal"><button id="closeModal" class="close" aria-label="Close">×</button><div id="modalBody"></div></section></div><div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

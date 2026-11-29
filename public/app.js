@@ -1,228 +1,430 @@
-const $ = (selector) => document.querySelector(selector);
+'use strict';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
 const state = {
   token: localStorage.getItem('shop_token'),
-  user: JSON.parse(localStorage.getItem('shop_user') || 'null'),
-  cart: JSON.parse(localStorage.getItem('shop_cart') || '[]'),
-  products: [], allProducts: [], categories: [], mode: 'login', priceCap: null
+  user: null,
+  cart: [],
+  products: [],
+  categories: [],
+  authMode: 'login',
+  quickCategory: 'All'
 };
 
-const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 0 });
-const headers = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: 'Bearer ' + state.token } : {}) });
-const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+try { state.user = JSON.parse(localStorage.getItem('shop_user') || 'null'); } catch { state.user = null; }
+try { state.cart = JSON.parse(localStorage.getItem('shop_cart') || '[]'); } catch { state.cart = []; }
+
+const money = value => '₹' + Number(value || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const authHeaders = () => ({ 'Content-Type': 'application/json', ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}) });
 
 async function api(path, options = {}) {
-  const response = await fetch('/api' + path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+  const response = await fetch(`/api${path}`, {
+    ...options,
+    headers: { ...authHeaders(), ...(options.headers || {}) }
+  });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.message || 'Something went wrong.');
   return data;
 }
+
 function toast(message) {
-  const element = $('#toast'); element.textContent = message; element.classList.add('show');
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => element.classList.remove('show'), 2400);
+  const element = $('#toast');
+  if (!element) return;
+  element.textContent = message;
+  element.classList.add('show');
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => element.classList.remove('show'), 2600);
 }
+
 function saveCart() {
   localStorage.setItem('shop_cart', JSON.stringify(state.cart));
-  $('#cartCount').textContent = state.cart.reduce((sum, item) => sum + Number(item.quantity), 0);
+  const count = state.cart.reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  $('#cartCount').textContent = count;
 }
-function updateAccount() {
-  $('#accountBtn').textContent = state.user ? 'Hi, ' + state.user.name.split(' ')[0] : 'Sign in';
+
+function updateAccountUI() {
+  $('#accountBtn').textContent = state.user ? `Hi, ${state.user.name.split(' ')[0]}` : 'Sign in';
   $('#ordersNav').classList.toggle('hidden', !state.user);
   $('#adminNav').classList.toggle('hidden', state.user?.role !== 'admin');
   $('#admin').classList.toggle('hidden', state.user?.role !== 'admin');
 }
-function showModal(content) { $('#modalBody').innerHTML = content; $('#overlay').classList.remove('hidden'); }
-function closeModal() { $('#overlay').classList.add('hidden'); }
+
+function showModal(content) {
+  $('#modalBody').innerHTML = content;
+  $('#overlay').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal() {
+  $('#overlay').classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+function categoryMatches(productCategory, quickCategory) {
+  if (!quickCategory || quickCategory === 'All') return true;
+  const category = String(productCategory || '').toLowerCase();
+  const aliases = {
+    Tech: ['tech', 'electronics', 'electronic', 'laptop', 'computer', 'audio', 'phone', 'gadget'],
+    Accessories: ['accessor'],
+    Home: ['home', 'living', 'decor', 'kitchen'],
+    Fashion: ['fashion', 'apparel', 'clothing', 'wear', 'bag'],
+    Books: ['book'],
+    Fitness: ['fitness', 'sport', 'gym', 'health'],
+    Stationery: ['stationery', 'stationary', 'notebook', 'paper', 'pen']
+  };
+  return (aliases[quickCategory] || [quickCategory.toLowerCase()]).some(term => category.includes(term));
+}
+
+function normalizeSearchText(value) {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function productMatchesSearch(product, rawQuery) {
+  const query = normalizeSearchText(rawQuery);
+  if (!query) return true;
+
+  const name = normalizeSearchText(product.name);
+  const description = normalizeSearchText(product.description);
+  const category = normalizeSearchText(product.category);
+  const searchable = `${name} ${description} ${category}`;
+  if (searchable.includes(query)) return true;
+
+  // Match common shopping synonyms and singular/plural forms so shoppers
+  // don't need to know the exact product title used by the admin.
+  const synonyms = {
+    headphone: ['headphone', 'headphones', 'headset', 'headsets', 'earphone', 'earphones', 'audio'],
+    earbud: ['earbud', 'earbuds', 'earphone', 'earphones', 'wireless earbuds'],
+    laptop: ['laptop', 'notebook', 'computer'],
+    phone: ['phone', 'smartphone', 'mobile'],
+    watch: ['watch', 'smartwatch'],
+    bag: ['bag', 'tote', 'backpack'],
+    cup: ['cup', 'mug'],
+    speaker: ['speaker', 'speakers', 'bluetooth audio']
+  };
+
+  const expandedTerms = query.split(/\s+/).filter(Boolean).flatMap(term => {
+    const stem = term.replace(/s$/, '');
+    const group = Object.values(synonyms).find(items => items.some(item => normalizeSearchText(item) === term || normalizeSearchText(item) === stem));
+    return group ? group.map(normalizeSearchText) : [stem];
+  });
+
+  // Any meaningful query term can produce a result; this supports broad
+  // searches such as "headphones" even when the product is titled "Studio Audio Set".
+  return expandedTerms.some(term => term.length > 1 && searchable.includes(term));
+}
+
+function renderProducts() {
+  const query = ($('#searchInput').value || '').trim();
+  const selectedCategory = $('#categoryFilter').value || 'All';
+  const sort = $('#sortFilter').value;
+  let list = state.products.filter(product => {
+    return productMatchesSearch(product, query)
+      && (selectedCategory === 'All' || product.category === selectedCategory)
+      && categoryMatches(product.category, state.quickCategory);
+  });
+
+  if (sort === 'price-low') list.sort((a, b) => Number(a.price) - Number(b.price));
+  if (sort === 'price-high') list.sort((a, b) => Number(b.price) - Number(a.price));
+  if (sort === 'name') list.sort((a, b) => a.name.localeCompare(b.name));
+
+  $('#resultCount').textContent = `${list.length} ${list.length === 1 ? 'product' : 'products'} available`;
+  $('#productGrid').innerHTML = list.length ? list.map((product, index) => `
+    <article class="card" style="animation-delay:${Math.min(index, 8) * 45}ms">
+      <div class="product-image-wrap">
+        <img src="${escapeHTML(product.image_url || '')}" alt="${escapeHTML(product.name)}" loading="lazy"
+          onerror="this.onerror=null;this.src='https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=900&q=80'">
+        <span class="product-number">NO. ${String(index + 1).padStart(2, '0')}</span>
+      </div>
+      <small>${escapeHTML(product.category || 'Everyday')}</small>
+      <h3>${escapeHTML(product.name)}</h3>
+      <p>${escapeHTML(product.description || 'A useful find for everyday life.')}</p>
+      <div class="product-card-bottom"><span class="price">${money(product.price)}</span>
+        <button class="add" data-add="${product.id}" ${Number(product.stock) < 1 ? 'disabled' : ''}>${Number(product.stock) > 0 ? 'Add to bag +' : 'Sold out'}</button>
+      </div>
+    </article>`).join('') : `
+    <div class="empty-state"><strong>No products found.</strong><p>Try another category or clear your search to see the full collection.</p><button type="button" id="emptyClear">View all products ↗</button></div>`;
+}
+
+async function loadProducts() {
+  state.products = await api('/products');
+  renderProducts();
+  if (state.user?.role === 'admin') renderAdminProducts();
+}
 
 async function loadCategories() {
   state.categories = await api('/categories');
-  $('#categoryFilter').innerHTML = '<option value="All">All categories</option>' + state.categories.map(category => `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`).join('');
+  $('#categoryFilter').innerHTML = '<option value="All">All categories</option>' + state.categories
+    .map(category => `<option value="${escapeHTML(category)}">${escapeHTML(category)}</option>`).join('');
 }
-function categoryFor(keyword) {
-  return state.categories.find(category => category.toLowerCase() === keyword.toLowerCase()) ||
-    state.categories.find(category => category.toLowerCase().includes(keyword.toLowerCase()));
+
+function setQuickCategory(category) {
+  state.quickCategory = category;
+  $('#categoryFilter').value = 'All';
+  $$('.category-tile').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === category));
+  renderProducts();
+  $('#shop').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
-async function loadProducts() {
-  const query = encodeURIComponent($('#searchInput').value.trim());
-  const category = encodeURIComponent($('#categoryFilter').value);
-  let list = await api(`/products?q=${query}&category=${category}`);
-  if (state.priceCap !== null) list = list.filter(product => Number(product.price) <= state.priceCap);
-  const sort = $('#sortFilter').value;
-  if (sort === 'price-low') list.sort((a,b) => Number(a.price) - Number(b.price));
-  if (sort === 'price-high') list.sort((a,b) => Number(b.price) - Number(a.price));
-  if (sort === 'name') list.sort((a,b) => a.name.localeCompare(b.name));
-  state.products = list;
-  $('#resultCount').textContent = list.length ? `${list.length} ${list.length === 1 ? 'find' : 'finds'} in the collection` : 'No matching pieces — try another filter';
-  $('#productGrid').innerHTML = list.length ? list.map((product, index) => `
-    <article class="product-card" style="animation-delay:${Math.min(index,8)*45}ms">
-      <div class="product-media"><img src="${escapeHTML(product.image_url || 'https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?w=800&auto=format&fit=crop')}" alt="${escapeHTML(product.name)}" loading="lazy" onerror="this.src='https://images.unsplash.com/photo-1490312278390-ab64016e0aa9?w=800&auto=format&fit=crop'"><span class="product-index">NO. ${String(index + 1).padStart(2, '0')}</span></div>
-      <div class="product-info"><span class="product-category">${escapeHTML(product.category)}</span><h3>${escapeHTML(product.name)}</h3><p>${escapeHTML(product.description || 'A useful little upgrade for your everyday.')}</p><div class="product-bottom"><span class="price">${money(product.price)}</span><button class="add" data-add="${product.id}" ${Number(product.stock) < 1 ? 'disabled' : ''}>${Number(product.stock) > 0 ? 'Add to bag +' : 'Sold out'}</button></div></div>
-    </article>`).join('') : `<div class="empty-state"><strong>Nothing here just yet.</strong><p>Try another category or clear your filters to explore the full collection.</p><button type="button" id="emptyClear">View all finds ↗</button></div>`;
+
+function renderCart() {
+  const subtotal = state.cart.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
+  showModal(`
+    <small>YOUR SELECTION</small><h2>Your bag.</h2>
+    <div class="cart-items">${state.cart.length ? state.cart.map(item => `
+      <div class="line"><span><b>${escapeHTML(item.name)}</b><br>${money(item.price)} × ${item.quantity}</span>
+        <span><button data-qty="${item.product_id}" data-change="-1" aria-label="Decrease quantity">−</button>
+        <button data-qty="${item.product_id}" data-change="1" aria-label="Increase quantity">+</button>
+        <button data-remove="${item.product_id}" aria-label="Remove item">×</button></span></div>`).join('') : '<p>Your bag is empty. Find something useful in the collection.</p>'}</div>
+    <div class="line"><b>Subtotal</b><b>${money(subtotal)}</b></div>
+    <button class="action dark" id="goCheckout" ${state.cart.length ? '' : 'disabled'}>Continue to checkout ↗</button>
+    <p class="modal-note">Demo checkout — no real payment is collected.</p>`);
 }
-async function loadAdminProducts() {
-  if (state.user?.role !== 'admin') return;
-  state.allProducts = await api('/products');
-  $('#adminProducts').innerHTML = state.allProducts.map(product => `<div class="row"><span>${escapeHTML(product.name)} · ${money(product.price)} · Stock ${product.stock}</span><span><button data-edit="${product.id}">Edit</button> <button data-delete="${product.id}">Delete</button></span></div>`).join('') || '<p>No products yet.</p>';
+
+function renderAuth(mode = 'login') {
+  state.authMode = mode;
+  showModal(`
+    <small>YOUR SHOPORA ACCOUNT</small><h2>${mode === 'login' ? 'Welcome back.' : 'Create account.'}</h2>
+    <div class="tabs"><button type="button" data-auth-mode="login">Sign in</button><button type="button" data-auth-mode="register">Register</button></div>
+    <form id="authForm">${mode === 'register' ? '<label>Your name<input id="authName" autocomplete="name" required></label>' : ''}
+      <label>Email address<input id="authEmail" type="email" autocomplete="email" required></label>
+      <label>Password<input id="authPassword" type="password" minlength="8" autocomplete="current-password" required></label>
+      <button class="action dark">${mode === 'login' ? 'Sign in' : 'Create account'}</button></form><p id="authError" role="alert"></p>`);
 }
+
+function renderCheckout() {
+  if (!state.user) { renderAuth('login'); toast('Sign in before checkout.'); return; }
+  showModal(`
+    <small>DELIVERY DETAILS</small><h2>Checkout.</h2>
+    <form id="checkoutForm">
+      <label>Full name<input id="shipName" value="${escapeHTML(state.user.name)}" required></label>
+      <label>Phone number<input id="shipPhone" type="tel" required></label>
+      <label>Delivery address<textarea id="shipAddress" required></textarea></label>
+      <button class="action dark">Place order · ${money(state.cart.reduce((sum, item) => sum + item.price * item.quantity, 0))}</button>
+    </form><p class="modal-note">Demo checkout — no real payment is collected.</p>`);
+}
+
 async function loadOrders() {
   if (!state.user) return;
   const orders = await api('/orders');
-  $('#ordersList').innerHTML = orders.length ? orders.map(order => {
-    const items = Array.isArray(order.items) ? order.items : [];
-    const itemRows = items.map(item => {
-      const unit = Number(item.unit_price ?? item.price ?? 0);
-      const quantity = Number(item.quantity || 0);
-      return `<tr><td><strong>${escapeHTML(item.product_name)}</strong></td><td>${quantity}</td><td>${money(unit)}</td><td>${money(unit * quantity)}</td></tr>`;
-    }).join('');
-    const created = order.created_at ? new Date(order.created_at).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' }) : '';
-    return `<article class="order-card">
-      <div class="order-card-head"><div><span class="order-kicker">ORDER #${order.id}${created ? ' · ' + created : ''}</span><h3>${items.length} ${items.length === 1 ? 'item' : 'items'} ordered</h3></div><span class="order-status">${escapeHTML(order.status)}</span></div>
-      <div class="order-table-wrap"><table class="order-items-table"><thead><tr><th>Product</th><th>Qty</th><th>Unit price</th><th>Subtotal</th></tr></thead><tbody>${itemRows}</tbody></table></div>
-      <div class="order-card-foot"><div><span>Deliver to</span><strong>${escapeHTML(order.shipping_name || state.user.name)}</strong><small>${escapeHTML(order.shipping_address || '')}${order.phone ? ' · ' + escapeHTML(order.phone) : ''}</small></div><div class="order-total"><span>Order total</span><strong>${money(order.total)}</strong></div></div>
-    </article>`;
-  }).join('') : '<div class="orders-empty"><h3>No orders yet.</h3><p>Your next favourite is waiting to be found.</p><a href="#shop">Explore the shop ↗</a></div>';
+  $('#ordersList').innerHTML = orders.length ? orders.map(order => `
+    <article class="order"><div><small>ORDER #${order.id} · ${new Date(order.created_at).toLocaleDateString('en-IN')}</small>
+      <h3>${order.items.length} ${order.items.length === 1 ? 'item' : 'items'} ordered</h3>
+      <div class="order-items">${order.items.map(item => `<div class="line"><span>${escapeHTML(item.product_name)} × ${item.quantity}</span><span>${money(item.unit_price)} each</span><b>${money(Number(item.unit_price) * Number(item.quantity))}</b></div>`).join('')}</div>
+      <p class="order-delivery">Deliver to: ${escapeHTML(order.shipping_name || state.user.name)} · ${escapeHTML(order.phone || '')}</p>
+    </div><div class="order-summary"><span class="order-status">${escapeHTML(order.status)}</span><small>ORDER TOTAL</small><strong>${money(order.total)}</strong></div></article>`).join('') : '<div class="empty-state"><strong>No orders yet.</strong><p>Your orders will appear here after checkout.</p><a href="#shop">Explore the collection ↗</a></div>';
+
   if (state.user.role === 'admin') {
-    $('#adminOrders').innerHTML = orders.map(order => `<div class="order"><span>Order #${order.id} · ${escapeHTML(order.customer_name || order.shipping_name || 'Customer')} · ${money(order.total)}<br>${order.items.map(item => `${escapeHTML(item.product_name)} × ${item.quantity}`).join(', ')}</span><span><select id="status-${order.id}"><option>Processing</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select> <button data-status="${order.id}">Save</button></span></div>`).join('') || '<p>No orders yet.</p>';
-    orders.forEach(order => { const select = $('#status-' + order.id); if (select) select.value = order.status === 'Placed' ? 'Processing' : order.status; });
+    $('#adminOrders').innerHTML = orders.length ? orders.map(order => `
+      <div class="row"><span><b>Order #${order.id}</b> · ${escapeHTML(order.customer_name || order.shipping_name)} · ${money(order.total)}<br><small>${order.items.map(item => `${escapeHTML(item.product_name)} × ${item.quantity}`).join(', ')}</small></span>
+      <span><select id="status-${order.id}"><option>Placed</option><option>Processing</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select><button data-save-status="${order.id}">Save</button></span></div>`).join('') : '<p>No orders to manage yet.</p>';
+    orders.forEach(order => { const select = $(`#status-${order.id}`); if (select) select.value = order.status; });
   }
 }
 
-function renderRoute() {
-  const route = (location.hash || '#top').slice(1).toLowerCase();
-  const isOrders = route === 'orders';
-  const isAdmin = route === 'admin' && state.user?.role === 'admin';
-  document.body.classList.toggle('route-account', isOrders || isAdmin);
-  document.body.classList.toggle('route-orders', isOrders);
-  document.body.classList.toggle('route-admin', isAdmin);
-  $('#orders').classList.toggle('hidden', !isOrders || !state.user);
-  $('#admin').classList.toggle('hidden', !isAdmin);
-  if (isOrders && state.user) loadOrders().catch(error => toast(error.message));
-  if (isAdmin) loadAdminProducts().catch(error => toast(error.message));
-  if (isOrders || isAdmin) window.scrollTo({ top: 0, behavior: 'auto' });
-}
-function authView(mode = 'login') {
-  state.mode = mode;
-  showModal(`<small>YOUR SHOPORA ACCOUNT</small><h2>${mode === 'login' ? 'Welcome back.' : 'Create account.'}</h2>
-    <div class="tabs"><button data-mode="login" class="${mode === 'login' ? 'active' : ''}">Sign in</button><button data-mode="register" class="${mode === 'register' ? 'active' : ''}">Register</button></div>
-    <form id="authForm">${mode === 'register' ? '<label>Name<input id="aName" required autocomplete="name"></label>' : ''}
-    <label>Email<input id="aEmail" type="email" required autocomplete="email"></label><label>Password<input id="aPass" type="password" minlength="8" required autocomplete="current-password"></label>
-    <button class="action dark">${mode === 'login' ? 'Sign in' : 'Create account'}</button></form><p id="authError"></p>`);
-}
-function cartView() {
-  const subtotal = state.cart.reduce((sum,item) => sum + Number(item.price) * Number(item.quantity), 0);
-  showModal(`<small>YOUR SELECTION</small><h2>Your bag.</h2>
-    <div id="cartLines">${state.cart.length ? state.cart.map(item => `<div class="line"><span>${escapeHTML(item.name)}<br>${money(item.price)} × ${item.quantity}</span><span><button data-quantity="${item.product_id}" data-change="-1">−</button> <button data-quantity="${item.product_id}" data-change="1">+</button> <button data-remove="${item.product_id}">×</button></span></div>`).join('') : '<p>Your bag is empty.</p>'}</div>
-    <div class="line"><b>Subtotal</b><b>${money(subtotal)}</b></div><button class="action dark" id="goCheckout" ${!state.cart.length ? 'disabled' : ''}>Continue to checkout</button>`);
-}
-function scrollToShop() {
-  const shop = $('#shop');
-  if (!shop) return;
-  shop.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
-}
-async function setCategory(category) {
-  $('#categoryFilter').value = category;
-  $('#searchInput').value = ''; state.priceCap = null;
-  document.querySelectorAll('[data-quick-category]').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === (category === 'All' ? 'All' : category)));
-  await loadProducts();
-  requestAnimationFrame(scrollToShop);
-}
-function clearFilters() {
-  state.priceCap = null; $('#searchInput').value = ''; $('#categoryFilter').value = 'All'; $('#sortFilter').value = 'featured';
-  document.querySelectorAll('[data-quick-category]').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === 'All'));
-  loadProducts().catch(error => toast(error.message));
+async function renderAdminProducts() {
+  if (state.user?.role !== 'admin') return;
+  const products = await api('/products');
+  $('#adminProducts').innerHTML = products.length ? products.map(product => `
+    <div class="row"><span><b>${escapeHTML(product.name)}</b> · ${money(product.price)} · Stock ${product.stock}</span>
+      <span><button data-edit-product="${product.id}">Edit</button><button data-delete-product="${product.id}">Delete</button></span></div>`).join('') : '<p>No products added yet.</p>';
 }
 
-// All click actions are delegated here so modal buttons and dynamically rendered products work.
-document.addEventListener('click', async event => {
+function resetProductForm() {
+  $('#productForm').reset();
+  $('#productId').value = '';
+}
+
+function logout() {
+  state.user = null;
+  state.token = null;
+  localStorage.removeItem('shop_user');
+  localStorage.removeItem('shop_token');
+  updateAccountUI();
+  $('#ordersList').innerHTML = '';
+  toast('Signed out.');
+}
+
+// Header and category controls
+$('#cartBtn').addEventListener('click', renderCart);
+$('#accountBtn').addEventListener('click', () => state.user ? (confirm('Sign out of Shopora?') && logout()) : renderAuth('login'));
+$('#menuBtn').addEventListener('click', () => $('#nav').classList.toggle('menu-open'));
+let searchGridMinHeight = 0;
+
+function renderSearchResultsWithoutJump() {
+  const grid = $('#productGrid');
+  const shop = $('#shop');
+  const scrollY = window.scrollY;
+
+  // Filtering can make the product grid shorter. Keep its original height
+  // while a search is active so the browser cannot pull the page upwards.
+  if (grid && !searchGridMinHeight) {
+    searchGridMinHeight = Math.ceil(grid.getBoundingClientRect().height);
+  }
+  if (grid && searchGridMinHeight) grid.style.minHeight = `${searchGridMinHeight}px`;
+  if (shop) shop.style.overflowAnchor = 'none';
+
+  renderProducts();
+  window.scrollTo(0, scrollY);
+  requestAnimationFrame(() => {
+    window.scrollTo(0, scrollY);
+    requestAnimationFrame(() => {
+      window.scrollTo(0, scrollY);
+      if (shop) shop.style.overflowAnchor = '';
+    });
+  });
+}
+
+function syncSearchInputs(value, source) {
+  const query = value || '';
+  // Do not rewrite the field being typed in; doing so can disturb its caret.
+  if (source !== 'shop') $('#searchInput').value = query;
+  if (source !== 'header') $('#headerSearch').value = query;
+  if (query.trim()) {
+    // A fresh search should not remain trapped inside a previously selected category.
+    state.quickCategory = 'All';
+    $('#categoryFilter').value = 'All';
+    $$('.category-tile').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === 'All'));
+    renderSearchResultsWithoutJump();
+  } else {
+    const grid = $('#productGrid');
+    if (grid) grid.style.minHeight = '';
+    searchGridMinHeight = 0;
+    renderProducts();
+  }
+}
+
+$('#searchInput').addEventListener('input', event => syncSearchInputs(event.target.value, 'shop'));
+$('#headerSearch').addEventListener('input', event => syncSearchInputs(event.target.value, 'header'));
+$('#categoryFilter').addEventListener('change', () => { state.quickCategory = 'All'; $$('.category-tile').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === 'All')); renderProducts(); });
+$('#sortFilter').addEventListener('change', renderProducts);
+
+// Prevent Backspace from triggering browser navigation when the search is empty
+// (or when focus is not inside an editable field). This can look like the page
+// suddenly jumps/scrolls to the previous position. Keep normal text deletion intact.
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Backspace') return;
+
+  const target = event.target;
+  const isEditable = target instanceof HTMLElement && (
+    target.isContentEditable ||
+    target.matches('textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], input[type="password"], input[type="tel"], input[type="url"], input[type="number"]')
+  );
+
+  if (!isEditable || (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) && target.value.length === 0) {
+    event.preventDefault();
+  }
+}, true);
+
+// Header search filters products in place. Do not move the page when Enter is pressed.
+$('#headerSearch').addEventListener('keydown', event => {
+  if (event.key === 'Enter') event.preventDefault();
+});
+
+// Delegated interactions for dynamic elements
+ document.addEventListener('click', async event => {
   const target = event.target;
   try {
     const quick = target.closest('[data-quick-category]');
-    if (quick) { const actual = quick.dataset.quickCategory === 'All' ? 'All' : (categoryFor(quick.dataset.quickCategory) || 'All'); await setCategory(actual); history.replaceState(null, '', '#shop'); return; }
-    const collection = target.closest('[data-collection]');
-    if (collection) { const actual = categoryFor(collection.dataset.collection) || 'All'; await setCategory(actual); history.replaceState(null, '', '#shop'); return; }
+    if (quick) { setQuickCategory(quick.dataset.quickCategory); return; }
     const cap = target.closest('[data-price-cap]');
-    if (cap) { state.priceCap = Number(cap.dataset.priceCap); $('#categoryFilter').value = 'All'; $('#searchInput').value = ''; document.querySelectorAll('[data-quick-category]').forEach(button => button.classList.remove('active')); await loadProducts(); requestAnimationFrame(scrollToShop); history.replaceState(null, '', '#shop'); return; }
-    if (target.id === 'clearFilters' || target.id === 'emptyClear') { clearFilters(); return; }
-    if (target.id === 'cartBtn') { cartView(); return; }
-    if (target.id === 'accountBtn') {
-      if (!state.user) { authView(); return; }
-      if (confirm('Sign out of Shopora?')) { state.user = null; state.token = null; localStorage.removeItem('shop_user'); localStorage.removeItem('shop_token'); updateAccount(); closeModal(); toast('Signed out'); }
-      return;
-    }
-    if (target.id === 'closeModal' || target === $('#overlay')) { closeModal(); return; }
-    const modeButton = target.closest('[data-mode]'); if (modeButton) { authView(modeButton.dataset.mode); return; }
-    const addButton = target.closest('[data-add]');
-    if (addButton) {
-      const product = state.products.find(item => String(item.id) === addButton.dataset.add); if (!product) return;
+    if (cap) { $('#searchInput').value = ''; $('#headerSearch').value = ''; state.quickCategory = 'All'; $('#categoryFilter').value = 'All'; $$('.category-tile').forEach(button => button.classList.toggle('active', button.dataset.quickCategory === 'All')); renderProducts(); $$('#productGrid .card').forEach(card => { const priceText = $('.price', card)?.textContent || ''; const price = Number(priceText.replace(/[^0-9.]/g, '')); card.classList.toggle('hidden', price > Number(cap.dataset.priceCap)); }); $('#shop').scrollIntoView({ behavior: 'smooth' }); return; }
+    if (target.closest('#clearFilters') || target.id === 'emptyClear') { $('#searchInput').value = ''; $('#headerSearch').value = ''; $('#categoryFilter').value = 'All'; $('#sortFilter').value = 'featured'; setQuickCategory('All'); return; }
+
+    const add = target.closest('[data-add]');
+    if (add) {
+      const product = state.products.find(item => String(item.id) === add.dataset.add);
+      if (!product) throw new Error('Product details could not be found.');
       const existing = state.cart.find(item => String(item.product_id) === String(product.id));
-      if (existing) existing.quantity = Math.min(Number(existing.quantity) + 1, Number(product.stock));
+      if (existing) { if (existing.quantity >= Number(product.stock)) throw new Error('No more stock available.'); existing.quantity += 1; }
       else state.cart.push({ product_id: product.id, name: product.name, price: Number(product.price), quantity: 1, stock: Number(product.stock) });
-      saveCart(); toast('Added to your bag'); return;
+      saveCart(); toast(`${product.name} added to your bag.`); return;
     }
-    const quantityButton = target.closest('[data-quantity]');
-    if (quantityButton) {
-      const item = state.cart.find(entry => String(entry.product_id) === quantityButton.dataset.quantity); if (!item) return;
-      item.quantity += Number(quantityButton.dataset.change);
-      if (item.quantity <= 0) state.cart = state.cart.filter(entry => entry !== item); else item.quantity = Math.min(item.quantity, Number(item.stock || 99));
-      saveCart(); cartView(); return;
+
+    const qty = target.closest('[data-qty]');
+    if (qty) {
+      const item = state.cart.find(entry => String(entry.product_id) === qty.dataset.qty);
+      if (item) { const next = item.quantity + Number(qty.dataset.change); if (next < 1) state.cart = state.cart.filter(entry => entry !== item); else if (next <= item.stock) item.quantity = next; else toast('Available stock limit reached.'); }
+      saveCart(); renderCart(); return;
     }
-    const removeButton = target.closest('[data-remove]');
-    if (removeButton) { state.cart = state.cart.filter(item => String(item.product_id) !== removeButton.dataset.remove); saveCart(); cartView(); return; }
-    if (target.id === 'goCheckout') {
-      if (!state.user) { authView(); toast('Sign in before checkout'); return; }
-      showModal(`<small>DELIVERY DETAILS</small><h2>Checkout.</h2><form id="checkoutForm"><label>Full name<input id="shipName" required value="${escapeHTML(state.user.name)}"></label><label>Phone<input id="shipPhone" type="tel" required></label><label>Address<textarea id="shipAddress" rows="3" required></textarea></label><button class="action dark">Place order</button></form><p>Demo checkout — no real payment is collected.</p>`); return;
+    const remove = target.closest('[data-remove]');
+    if (remove) { state.cart = state.cart.filter(item => String(item.product_id) !== remove.dataset.remove); saveCart(); renderCart(); return; }
+
+    if (target.id === 'closeModal' || target.id === 'overlay') { closeModal(); return; }
+    if (target.id === 'goCheckout') { renderCheckout(); return; }
+    const authMode = target.closest('[data-auth-mode]');
+    if (authMode) { renderAuth(authMode.dataset.authMode); return; }
+
+    const edit = target.closest('[data-edit-product]');
+    if (edit) {
+      const product = state.products.find(item => String(item.id) === edit.dataset.editProduct) || (await api('/products')).find(item => String(item.id) === edit.dataset.editProduct);
+      if (!product) throw new Error('Product not found.');
+      $('#productId').value = product.id; $('#pName').value = product.name; $('#pCategory').value = product.category;
+      $('#pPrice').value = product.price; $('#pStock').value = product.stock; $('#pImage').value = product.image_url || ''; $('#pDescription').value = product.description || '';
+      $('#productForm').scrollIntoView({ behavior: 'smooth', block: 'center' }); toast('Product loaded for editing.'); return;
     }
-    const deleteButton = target.closest('[data-delete]');
-    if (deleteButton && confirm('Delete this product?')) { await api('/products/' + deleteButton.dataset.delete, { method: 'DELETE' }); await loadProducts(); await loadAdminProducts(); toast('Product deleted'); return; }
-    const editButton = target.closest('[data-edit]');
-    if (editButton) {
-      const product = state.allProducts.find(item => String(item.id) === editButton.dataset.edit); if (!product) return;
-      $('#productId').value = product.id; $('#pName').value = product.name; $('#pCategory').value = product.category; $('#pPrice').value = product.price; $('#pStock').value = product.stock; $('#pImage').value = product.image_url || ''; $('#pDescription').value = product.description || '';
-      $('#productForm').scrollIntoView({ behavior: 'smooth', block: 'center' }); return;
-    }
-    const statusButton = target.closest('[data-status]');
-    if (statusButton) { const id = statusButton.dataset.status; await api(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: $('#status-' + id).value }) }); await loadOrders(); toast('Order status updated'); return; }
+    const removeProduct = target.closest('[data-delete-product]');
+    if (removeProduct && confirm('Delete this product?')) { await api(`/products/${removeProduct.dataset.deleteProduct}`, { method: 'DELETE' }); await loadProducts(); toast('Product deleted.'); return; }
+
+    const saveStatus = target.closest('[data-save-status]');
+    if (saveStatus) { const id = saveStatus.dataset.saveStatus; await api(`/orders/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: $(`#status-${id}`).value }) }); await loadOrders(); toast('Order status updated.'); return; }
   } catch (error) { toast(error.message); }
 });
 
-document.addEventListener('submit', async event => {
+// Forms
+ document.addEventListener('submit', async event => {
   const form = event.target;
   if (form.id === 'authForm') {
     event.preventDefault();
+    const mode = state.authMode;
     try {
-      const mode = state.mode;
-      const data = await api('/auth/' + mode, { method: 'POST', body: JSON.stringify({ name: mode === 'register' ? $('#aName').value.trim() : undefined, email: $('#aEmail').value.trim(), password: $('#aPass').value }) });
-      state.user = data.user; state.token = data.token; localStorage.setItem('shop_user', JSON.stringify(state.user)); localStorage.setItem('shop_token', state.token);
-      updateAccount(); closeModal(); await loadOrders(); await loadAdminProducts(); toast('Signed in successfully');
+      const result = await api(`/auth/${mode}`, { method: 'POST', body: JSON.stringify({
+        name: mode === 'register' ? $('#authName').value.trim() : undefined,
+        email: $('#authEmail').value.trim(), password: $('#authPassword').value
+      }) });
+      state.user = result.user; state.token = result.token;
+      localStorage.setItem('shop_user', JSON.stringify(state.user)); localStorage.setItem('shop_token', state.token);
+      updateAccountUI(); closeModal(); await loadOrders(); await renderAdminProducts(); toast('Welcome to Shopora.');
     } catch (error) { $('#authError').textContent = error.message; }
   }
+
   if (form.id === 'checkoutForm') {
     event.preventDefault();
     try {
-      const data = await api('/orders', { method: 'POST', body: JSON.stringify({ items: state.cart.map(item => ({ product_id: item.product_id, quantity: item.quantity })), shipping_name: $('#shipName').value.trim(), phone: $('#shipPhone').value.trim(), shipping_address: $('#shipAddress').value.trim() }) });
-      state.cart = []; saveCart(); closeModal(); await loadProducts(); await loadOrders(); $('#orders').classList.remove('hidden'); toast('Order #' + data.order_id + ' placed'); location.hash = '#orders';
+      const result = await api('/orders', { method: 'POST', body: JSON.stringify({
+        items: state.cart.map(item => ({ product_id: item.product_id, quantity: item.quantity })),
+        shipping_name: $('#shipName').value.trim(), phone: $('#shipPhone').value.trim(), shipping_address: $('#shipAddress').value.trim()
+      }) });
+      state.cart = []; saveCart(); closeModal(); await loadProducts(); await loadOrders();
+      $('#orders').classList.remove('hidden'); location.hash = '#orders'; toast(`Order #${result.order_id} placed successfully.`);
     } catch (error) { toast(error.message); }
   }
+
   if (form.id === 'productForm') {
     event.preventDefault();
     try {
       const id = $('#productId').value;
       const product = { name: $('#pName').value.trim(), category: $('#pCategory').value.trim(), price: Number($('#pPrice').value), stock: Number($('#pStock').value), image_url: $('#pImage').value.trim(), description: $('#pDescription').value.trim() };
-      await api('/products' + (id ? '/' + id : ''), { method: id ? 'PUT' : 'POST', body: JSON.stringify(product) });
-      form.reset(); $('#productId').value = ''; await loadCategories(); await loadProducts(); await loadAdminProducts(); toast('Product saved');
+      await api(`/products${id ? `/${id}` : ''}`, { method: id ? 'PUT' : 'POST', body: JSON.stringify(product) });
+      resetProductForm(); await loadProducts(); await renderAdminProducts(); toast(id ? 'Product updated.' : 'Product added.');
     } catch (error) { toast(error.message); }
   }
 });
 
-$('#searchInput').addEventListener('input', () => { clearTimeout(window.shopSearchTimer); window.shopSearchTimer = setTimeout(() => loadProducts().catch(error => toast(error.message)), 250); });
-$('#categoryFilter').addEventListener('change', () => { state.priceCap = null; loadProducts().catch(error => toast(error.message)); });
-$('#sortFilter').addEventListener('change', () => loadProducts().catch(error => toast(error.message)));
-$('#menuBtn').addEventListener('click', () => { const nav = $('#nav'); nav.classList.toggle('open'); $('#menuBtn').setAttribute('aria-expanded', nav.classList.contains('open')); });
-$('#nav').addEventListener('click', event => { if (event.target.closest('a')) { $('#nav').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); } });
-$('#clearProduct').addEventListener('click', () => { $('#productForm').reset(); $('#productId').value = ''; });
-window.addEventListener('hashchange', renderRoute);
+$('#clearProduct').addEventListener('click', resetProductForm);
+$('#overlay').addEventListener('click', event => { if (event.target === $('#overlay')) closeModal(); });
+document.addEventListener('keydown', event => { if (event.key === 'Escape') closeModal(); });
 
 (async function init() {
-  updateAccount(); saveCart();
-  try { await loadCategories(); await loadProducts(); if (state.user) { await loadOrders(); await loadAdminProducts(); } renderRoute(); }
-  catch (error) { toast(error.message); $('#productGrid').textContent = 'Could not load products. Check that the Shopora server and database are running.'; }
+  saveCart(); updateAccountUI();
+  try {
+    await loadCategories();
+    await loadProducts();
+    if (state.user) { await loadOrders(); await renderAdminProducts(); }
+  } catch (error) { toast(error.message); console.error(error); }
 })();
